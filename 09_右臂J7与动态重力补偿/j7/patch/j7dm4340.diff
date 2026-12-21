@@ -1,0 +1,83 @@
+--- base/arm_controller.hpp	2026-12-21 00:22:21.122709500 -0600
++++ new/arm_controller.hpp	2026-12-21 00:23:12.840213900 -0600
+@@ -47,6 +47,10 @@
+ struct ArmControlParams {
+   /// Decoded velocity calibration, J1..J7 then gripper motor; feedback only.
+   VelocityFeedbackScale velocity_feedback_scale{{1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0}};
++  /// 2026-12-21 (Claude): J7 is a DM-J4340-2EC (registers PMAX 12.5, VMAX 20,
++  /// TMAX 28). true -> J7 uses the compiled DM4340 wire table exactly like J3/J4,
++  /// and velocity_feedback_scale[6] must be 2.5 (register VMAX 20 / compiled 8).
++  bool j7_dm4340 = false;
+   // Opt-in bounded candidate; never changes normal leader or gripper feel.
+   bool tracking_assist_enabled = false;
+   bool startup_tracking_assist_enabled = false;
+--- base/arm_controller.cpp	2026-12-21 00:22:21.141704700 -0600
++++ new/arm_controller.cpp	2026-12-21 00:23:12.850181800 -0600
+@@ -126,6 +126,11 @@
+   logger_(logger.get_child(can_interface))
+ {
+   validateVelocityFeedbackScale(params_.velocity_feedback_scale, "velocity_feedback_scale");
++  // 2026-12-21 (Claude): the J7 wire table and its velocity scale must change together.
++  if (params_.j7_dm4340 != (std::abs(params_.velocity_feedback_scale[6] - 2.5) < 1e-9)) {
++    throw std::invalid_argument("[" + can_interface +
++      "] j7_dm4340 and velocity_feedback_scale[6] == 2.5 must be set together");
++  }
+   dynamics_ = std::make_unique<ArmDynamics>(urdf_path, root_link, tip_link);
+   target_positions_.resize(ARM_DOF, 0.0);
+   interp_from_.resize(ARM_DOF, 0.0);
+@@ -167,10 +172,33 @@
+ 
+ 
+   openarm_ = new openarm::can::socket::OpenArm(can_interface_, /*enable_fd=*/true);
+-  openarm_->init_arm_motors(ARM_MOTOR_TYPES, ARM_SEND_IDS, ARM_RECV_IDS);
++  auto arm_motor_types = ARM_MOTOR_TYPES;
++  if (params_.j7_dm4340) arm_motor_types[6] = openarm::damiao_motor::MotorType::DM4340;
++  std::cout << "[ArmController][" << can_interface_ << "] J7 wire table: "
++            << (params_.j7_dm4340 ? "DM4340 (J7 = DM-J4340-2EC)" : "DM4310") << std::endl;
++  openarm_->init_arm_motors(arm_motor_types, ARM_SEND_IDS, ARM_RECV_IDS);
+   openarm_->init_gripper_motor(GRIPPER_TYPE, GRIPPER_SEND_ID, GRIPPER_RECV_ID);
+   openarm_->set_callback_mode_all(openarm::damiao_motor::CallbackMode::STATE);
+   if (!keep_running()) return false;
++  if (params_.j7_dm4340) {
++    // 2026-12-21 (Claude): read the disabled J7 before enabling anything. A J7
++    // reading beyond its travel means the zero is missing or wrong; homing from
++    // there would spin the wrist, so refuse to start this arm.
++    for (int attempt = 0; attempt < 2; ++attempt) {
++      openarm_->refresh_all();
++      std::this_thread::sleep_for(std::chrono::milliseconds(30));
++      openarm_->recv_all();
++    }
++    const double q7 = openarm_->get_arm().get_motors().at(6).get_position();
++    constexpr double kJ7StartMarginRad = 0.10;
++    std::cout << "[ArmController][" << can_interface_ << "] J7 disabled reading: "
++              << q7 << " rad" << std::endl;
++    if (!std::isfinite(q7) || q7 < pos_min_[6] - kJ7StartMarginRad ||
++        q7 > pos_max_[6] + kJ7StartMarginRad) {
++      throw std::runtime_error("[" + can_interface_ + "] J7 reads " + std::to_string(q7) +
++        " rad, outside its travel; J7 zero missing or wrong. Arm NOT enabled.");
++    }
++  }
+   openarm_->enable_all();
+ 
+   std::this_thread::sleep_for(std::chrono::milliseconds(100));
+--- base/openarm_gravity_pd_node.cpp	2026-12-21 00:22:21.163833100 -0600
++++ new/openarm_gravity_pd_node.cpp	2026-12-21 00:23:12.860404700 -0600
+@@ -91,6 +91,8 @@
+     declare_parameter("right_kd", std::vector<double>{});
+     declare_parameter("left_velocity_feedback_scale", std::vector<double>{});
+     declare_parameter("right_velocity_feedback_scale", std::vector<double>{});
++    declare_parameter("left_j7_dm4340", false);   // 2026-12-21 (Claude)
++    declare_parameter("right_j7_dm4340", false);  // 2026-12-21 (Claude)
+     declare_parameter(
+       "max_joint_vel", std::vector<double>{1.0, 1.0, 1.5, 1.5, 2.0, 2.0, 2.0});
+     declare_parameter("gripper_kp",      16.0);
+@@ -279,6 +281,9 @@
+         openarm_gravity_pd_control::resolveVelocityFeedbackScale(
+           get_parameter(prefix + "_velocity_feedback_scale").as_double_array(),
+           prefix + "_velocity_feedback_scale");
++      entry.second->j7_dm4340 = get_parameter(prefix + "_j7_dm4340").as_bool();
++      RCLCPP_INFO(get_logger(), "%s J7 motor: %s", prefix.c_str(),
++        entry.second->j7_dm4340 ? "DM4340 (DM-J4340-2EC)" : "DM4310");
+       entry.second->kp = openarm_gravity_pd_control::resolvePdGains(
+         params.kp, get_parameter(prefix + "_kp").as_double_array(), 500.0, prefix + "_kp");
+       entry.second->kd = openarm_gravity_pd_control::resolvePdGains(

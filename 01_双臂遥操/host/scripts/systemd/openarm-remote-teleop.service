@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenArm bimanual remote teleoperation
+After=network-online.target
+
+[Service]
+Type=exec
+# /tmp is cleared at boot. Create the parent before opening the startup log.
+Environment=OPENARM_TELEOP_STARTUP_LOG=/tmp/openarm-daily-start/teleop.log
+ExecStart=:/usr/bin/bash -c 'mkdir -p -m 700 "$(dirname -- "$OPENARM_TELEOP_STARTUP_LOG")" && exec /usr/bin/bash /home/openarm/dev/openarm-remote-harvest/scripts/run_bimanual_remote_feedback.sh >>"$OPENARM_TELEOP_STARTUP_LOG" 2>&1'
+KillMode=control-group
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

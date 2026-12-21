@@ -1,0 +1,31 @@
+/**:
+  ros__parameters:
+    # Host: right leader can0, left leader can1.
+    enable_right: true
+    enable_left: true
+    right_arm_can: can0
+    left_arm_can: can1
+    control_rate: 500.0
+    # Standard natural hanging pose in existing encoder coordinates (J1-J7 = 0).
+    startup_home_target: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    startup_home_duration_s: 4.0
+    startup_home_tolerance_rad: 0.07
+    startup_home_timeout_s: 15.0
+    kp: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    kd: [0.4, 0.4, 0.3, 0.3, 0.15, 0.15, 0.15]
+    gripper_kp: 0.0
+    gripper_kd: 0.1
+    grav_scale: 0.95
+    gripper_max_rad: -1.0472
+    max_joint_vel: [0.30, 0.30, 0.30, 0.30, 0.40, 0.40, 0.60]
+    publish_joint_states: true
+    joint_states_rate: 250.0
+    right_command_topic: /leader/right_arm/joint_command
+    collection_return_topic: /leader/right_arm/collection_return
+    left_command_topic: /leader/left_arm/joint_command
+    right_force_feedback_topic: /leader/right_arm/force_feedback
+    left_force_feedback_topic: /leader/left_arm/force_feedback
+    joint_states_topic: /leader/joint_states
+    disable_service: /leader/openarm_gravity_pd/disable
+    pause_service: /leader/openarm_gravity_pd/pause_command_refresh
+    startup_hold_service: /leader/openarm_gravity_pd/startup_hold

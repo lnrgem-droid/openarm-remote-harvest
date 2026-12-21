@@ -1,0 +1,7 @@
+#!/usr/bin/python3
+# Right follower arm log payload compensation (Claude 2026-12-20).
+import sys
+from remote_teleop_runtime.payload_comp import main
+
+if __name__ == "__main__":
+    sys.exit(main())

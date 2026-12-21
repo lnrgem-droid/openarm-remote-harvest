@@ -1,0 +1,5 @@
+# Confirmed during commissioning on 2026-08-28.
+cameras:
+  left_wrist: {serial: "LEFT_SERIAL_EXAMPLE"}
+  right_wrist: {serial: "RIGHT_SERIAL_EXAMPLE"}
+  chest: {serial: "CHEST_SERIAL_EXAMPLE"}

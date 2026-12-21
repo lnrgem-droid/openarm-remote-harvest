@@ -1,0 +1,41 @@
+--- a/scripts/jetson_orbbec_rgbd_service.py
++++ b/scripts/jetson_orbbec_rgbd_service.py
+@@ -149,6 +149,15 @@
+         pipe.start(cfg); align = AlignFilter(align_to_stream=OBStreamType.COLOR_STREAM)
+         self.running = True
+         def loop():
++            direct = zmq.Context.instance().socket(zmq.PUB)
++            try:
++                direct.setsockopt(zmq.SNDHWM, 2)
++                direct.bind(f"ipc://{Path.home()}/openarm-rgbd-runtime/rgb-{self.spec.role}.ipc")
++            except zmq.ZMQError as exc:
++                LOG.warning("%s diagnostic RGB unavailable: %s", self.spec.role, exc)
++                direct.close(0)
++                direct = None
++            topic = f"rgb/{self.spec.role}".encode()
+             try:
+                 while self.running:
+                     frames = pipe.wait_for_frames(100)
+@@ -190,10 +199,22 @@
+                         emit("aligned", *ids, self.count, header["host_realtime_ns"], at=header["host_monotonic_ns"])
+                     with self.lock: self.latest = (header, rgb_np, depth_mm)
+                     self.count += 1
++                    if direct is not None:
++                        try:
++                            direct.send_multipart([topic, json.dumps(header).encode(), rgb_np],
++                                                  flags=zmq.NOBLOCK, copy=False)
++                        except zmq.Again:
++                            pass
++                        except zmq.ZMQError as exc:
++                            LOG.warning("%s diagnostic RGB disabled: %s", self.spec.role, exc)
++                            direct.close(0)
++                            direct = None
+             except Exception as exc:
+                 self.last_error = repr(exc)
+                 LOG.exception("%s capture thread stopped", self.spec.role)
+             finally:
++                if direct is not None:
++                    direct.close(0)
+                 pipe.stop()
+         self.thread = threading.Thread(target=loop, daemon=True, name=f"orbbec-{self.spec.role}")
+         self.thread.start()

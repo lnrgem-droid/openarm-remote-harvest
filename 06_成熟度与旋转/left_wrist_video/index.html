@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三路 RGB-D 录像 · OpenArm</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f2eb;color:#222b24;font:16px/1.5 system-ui,"Noto Sans CJK SC",sans-serif}
+main{max-width:1720px;margin:auto;padding:18px clamp(14px,2vw,28px)}header,.stats,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #c9cec2;padding-bottom:12px}.brand{font:700 17px ui-monospace,monospace}#connection{font-size:14px}
+h1{font-size:clamp(25px,3vw,36px);margin:14px 0}.workspace{display:grid;gap:14px}
+figure{position:relative;aspect-ratio:4/1;margin:0;border-radius:12px;overflow:hidden;background:#18261f;color:#d3ded7}
+figure img{display:block;width:100%;height:100%;object-fit:contain}figure img:not([src]){visibility:hidden}
+#empty{position:absolute;inset:46% 0 auto;text-align:center}figcaption{position:absolute;inset:8px 0 auto;display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;font-size:14px}figcaption span{background:#122219dc;color:white;border-radius:5px;padding:2px 8px}
+section{display:grid;grid-template-columns:minmax(155px,1fr) minmax(130px,1fr) minmax(165px,1fr) minmax(330px,2fr);align-items:center;gap:16px;padding:14px 16px;background:#fffef9;border:1px solid #c9cec2;border-radius:12px}
+#timer{font:600 24px ui-monospace,monospace}.recording{color:#ad3528}label{display:block;font-size:14px;margin:0 0 4px}
+input,button{font:inherit;border-radius:7px}input{width:100%;border:1px solid #a7aea4;background:white;padding:8px 10px}
+.actions{align-items:stretch;flex-wrap:wrap;gap:8px}.actions button{flex:1 0 auto}button{min-height:44px;padding:0 10px;border:1px solid #9ea99b;cursor:pointer;background:#fff;color:#293e30;font-weight:650}
+.primary{background:#1e5438;color:white;border-color:#1e5438}button:disabled{color:#748072;background:#e6eae2;border-color:#d5dbd0;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #bb8435;outline-offset:2px}#feedback{overflow-wrap:anywhere;color:#355540;margin:14px 0}
+#feedback.error{color:#923b2e}#count{color:#546153;font-size:14px;margin:4px 0 0}
+.teleop button{width:100%}
+#teleop-feedback{margin:8px 0 0;color:#355540;font-size:14px;overflow-wrap:anywhere}#teleop-feedback:empty{display:none}#teleop-feedback.error{color:#923b2e}
+dialog{width:min(94vw,500px);border:1px solid #9ea99b;border-radius:12px;padding:20px;background:#fffef9;color:inherit}
+dialog::backdrop{background:#18261f99}dialog h2{margin:0 0 10px}dialog footer{display:flex;justify-content:flex-end;gap:10px}dialog button{padding:0 12px}
+@media(max-width:1080px){section{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){section{grid-template-columns:1fr;gap:12px}main{padding:12px}figcaption{inset:4px 0 auto;font-size:12px}}
+</style></head><body><main>
+<header><span class="brand">OpenArm</span><span id="connection" role="status">正在连接三路相机和关节反馈…</span></header>
+<h1>菌棒旋转录像</h1>
+<div class="workspace"><figure><img id="image" alt="左腕、右腕和胸前相机画面"><span id="empty">等待相机画面</span><figcaption><span>左腕</span><span>右腕</span><span>胸前</span></figcaption></figure>
+<section><div class="teleop"><button id="teleop" disabled>开始主从遥操…</button><p id="teleop-feedback" role="status"></p></div>
+<div><div class="stats"><strong id="state">待机</strong><span id="timer">00:00</span></div>
+<p id="count">本段关键帧 0 组</p></div>
+<div><label for="angle">本次关键帧角度（°，选填）</label><input id="angle" type="number" step="any" placeholder="例如 30"></div>
+<div class="actions"><button id="start" class="primary" disabled>开始录像</button><button id="mark" disabled>保存关键帧</button><button id="stop" disabled>结束并保存视频</button></div></section></div>
+<p id="feedback" role="status"></p>
+<dialog id="teleop-confirm" aria-labelledby="teleop-title"><form method="dialog">
+<h2 id="teleop-title">开始主从遥操</h2>
+<p>左右主从臂都可能使能、回到自然垂落初始位并对齐。恢复旧会话时，机械臂也可能先失能。</p>
+<p>请确认夹爪无夹持物，四臂已可靠安置，失能时不会坠落。确认 CAN 接线正确、归位路径无人且无障碍物，急停可用且有人监护。归位时请勿手扶机械臂。</p>
+<footer><button value="cancel" autofocus>取消</button><button value="start" class="primary">确认并启动</button></footer>
+</form></dialog>
+</main><script>
+const $ = id => document.getElementById(id);
+let shown = null, busy = false, generation = 0, errorText = '';
+let teleopState = null, teleopSubmitting = false, teleopGeneration = 0, teleopError = '';
+function controls(){
+  const active = !!shown?.session;
+  const startingTeleop = teleopSubmitting || !!teleopState?.busy;
+  $('teleop').disabled = !shown || busy || active || startingTeleop || !teleopState;
+  $('teleop').textContent = startingTeleop ? '遥操启动核验中…' : '开始主从遥操…';
+  $('start').disabled = busy || active || !shown?.ready || startingTeleop;
+  $('mark').disabled = busy || !active || !shown?.token;
+  $('stop').disabled = busy || !active;
+  $('start').classList.toggle('primary', !active); $('mark').classList.toggle('primary', active);
+}
+function paint(data, img){
+  const previousSession = shown?.session;
+  shown = data;
+  if (previousSession !== data.session) $('angle').value = '';
+  if (img) $('image').replaceWith(img); else $('image').removeAttribute('src');
+  $('empty').hidden = !!img;
+  $('connection').textContent = data.source_error || (data.ready ? '三路 RGB-D 和关节反馈就绪' : '正在配对三路 RGB-D 和关节反馈…');
+  $('state').textContent = data.session ? '● 录像中' : '待机';
+  $('state').classList.toggle('recording', !!data.session);
+  const sec = Math.floor(data.duration);
+  $('timer').textContent = [Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':');
+  $('count').textContent = '本段关键帧 ' + data.marks + ' 组';
+  $('feedback').textContent = errorText || data.message;
+  $('feedback').classList.toggle('error', !!errorText); controls();
+}
+async function refresh(){
+  const version = generation;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2500);
+  let data;
+  try {
+    const res = await fetch('/preview',{signal:controller.signal});
+    data = await res.json(); if (!res.ok) throw Error(data.error);
+  } finally {clearTimeout(timeout);}
+  let img;
+  if (data.image) {
+    img = new Image(); img.id = 'image'; img.alt = '左腕、右腕和胸前相机画面';
+    img.src = 'data:image/jpeg;base64,' + data.image; await img.decode();
+  }
+  if (version === generation) paint(data, img);
+}
+async function poll(){
+  if (!busy) {
+    const version = generation;
+    try {await refresh();} catch(err) {
+      if (version === generation) {
+        shown = null; $('image').removeAttribute('src'); $('empty').hidden = false;
+        $('connection').textContent = '预览连接中断，正在重连'; $('state').textContent = '连接中断'; controls();
+      }
+    }
+  }
+  setTimeout(poll,120);
+}
+async function act(name){
+  if (busy || $(name).disabled) return;
+  if (name === 'mark' && !$('angle').reportValidity()) return;
+  const body = {session:shown?.session,token:shown?.token,
+                angle:$('angle').value === '' ? null : $('angle').valueAsNumber};
+  busy = true; generation++; controls();
+  try {
+    const res = await fetch('/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data = await res.json(); if (!res.ok) throw Error(data.error);
+    errorText = ''; $('feedback').textContent = data.message;
+    if (name === 'mark') $('angle').value = '';
+    await refresh();
+  } catch(err) {
+    errorText = err.message; $('feedback').textContent = errorText; $('feedback').classList.add('error');
+  } finally {busy = false; controls();}
+}
+function showTeleop(data){
+  teleopState = data;
+  if (data.busy) teleopError = '';
+  $('teleop-feedback').textContent = teleopError || data.message;
+  $('teleop-feedback').classList.toggle('error', !!teleopError || data.ok === false);
+  controls();
+}
+async function pollTeleop(){
+  const version = teleopGeneration;
+  if (!teleopSubmitting) {
+    try {
+      const res = await fetch('/teleop', {signal:AbortSignal.timeout(2000)});
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (version === teleopGeneration) showTeleop(data);
+    } catch (err) {
+      if (version === teleopGeneration) {
+        teleopState = null;
+        $('teleop-feedback').textContent = '遥操状态暂时无法读取';
+        $('teleop-feedback').classList.add('error');
+        controls();
+      }
+    }
+  }
+  setTimeout(pollTeleop, 700);
+}
+const confirmation = $('teleop-confirm');
+$('teleop').onclick = () => {
+  confirmation.returnValue = '';
+  confirmation.showModal();
+};
+confirmation.onclose = async () => {
+  if (confirmation.returnValue !== 'start' || $('teleop').disabled) return;
+  teleopSubmitting = true;
+  teleopGeneration++;
+  teleopError = '';
+  controls();
+  try {
+    const res = await fetch('/teleop/start', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({confirmed:true}), signal:AbortSignal.timeout(5000)});
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error);
+    showTeleop(data);
+  } catch (err) {
+    teleopError = err.message;
+    showTeleop({message:err.message, ok:false});
+  } finally {
+    teleopSubmitting = false;
+    controls();
+  }
+};
+for (const id of ['start','mark','stop']) $(id).onclick = () => act(id);
+pollTeleop();
+poll();
+</script></body></html>

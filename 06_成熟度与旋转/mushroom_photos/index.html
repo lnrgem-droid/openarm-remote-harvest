@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蘑菇成熟度录像 · OpenArm</title>
+<style>
+:root{font:16px/1.5 system-ui,"Noto Sans CJK SC",sans-serif;color:#1e3029;background:#f2f4ee;--green:#14563e;--line:#d2d9cd}
+*{box-sizing:border-box}body,h1,p,figure{margin:0}main{max-width:min(1240px,max(750px,calc(195vh - 506px)));padding:16px 20px;margin:auto}
+header,.tools,.status,.bar,.views figcaption,.controls,.metrics,.settings,button,label,.brand{display:flex;align-items:center;gap:12px}
+header,.bar,.status,.settings{justify-content:space-between}header{padding-bottom:13px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(21px,2.2vw,28px);font-weight:700;letter-spacing:-.5px}.brand{font:700 17px ui-monospace,monospace;color:var(--green)}.brand:after{content:"";border-left:1px solid #bdc8bd;height:22px}
+.tools{font-size:14px;color:#486056}.tools span{font-variant-numeric:tabular-nums}
+button{justify-content:center;gap:9px;min-height:50px;background:var(--green);color:white;border:1px solid transparent;border-radius:9px;padding:9px 21px;cursor:pointer;line-height:1.3;font-family:inherit;font-size:17px;font-weight:650;white-space:nowrap}
+button:enabled:hover{filter:brightness(1.08)}button:enabled:active{transform:translateY(1px)}:focus-visible{outline:3px solid #ae7612;outline-offset:3px}
+#teleop{color:var(--green);background:transparent;border-color:#a0b2a6;font-size:14px;min-height:36px;padding:6px 12px}
+#stop{color:#9c3123;background:#fff9f5;border-color:#dfbfb7}#mark{background:#ffc255;color:#372709;font-size:19px;padding-inline:26px}
+button:disabled,#stop:disabled,#mark:disabled{background:#e7ebe4;color:#748176;border-color:#dde4dc;cursor:default}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.status{padding:12px 0;font-size:14px;color:#43554b}.metrics{gap:19px;white-space:nowrap}#state{font-weight:650;color:var(--green)}#state:before{content:"";background:currentColor;display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:50%}body.live #state{color:#b33020}
+#clock,#count{font:700 20px ui-monospace,monospace;color:#203429}#count{margin-left:5px}#pose{text-align:right}
+.views{display:grid;grid-template-columns:2fr 1fr;align-items:center;gap:8px}.views figure{aspect-ratio:4/3;background:#192b24;border-radius:10px;color:white;position:relative;overflow:hidden}.views figure:first-child{grid-row:span 2;width:100%}.views img{display:block;width:100%;height:100%;object-fit:contain}.views img:not([src]){visibility:hidden}
+.views figcaption{position:absolute;top:10px;left:10px;gap:7px;padding:4px 9px;background:#11201bde;font-size:13px;border-radius:5px}.views small{color:#b5c5bb;font-size:12px}.views .selected{color:#ffe1a9}
+.views .waiting{position:absolute;top:48%;inset-inline:0;color:#bdc9c3;font-size:14px;text-align:center}
+.bar{background:white;border:1px solid var(--line);padding:12px;border-radius:12px;margin-top:12px;gap:10px}
+.controls{gap:8px}label{gap:7px;cursor:pointer;font-size:15px}input{accent-color:var(--green);width:18px;height:18px;margin:0}
+.settings{padding:0 4px;align-items:flex-start;flex-direction:column;gap:2px}.settings small{font-size:13px;color:#62736a}
+#feedback,#teleop-feedback{font-size:14px;color:#285840;overflow-wrap:anywhere;margin:8px 1px 0}
+#feedback.bad,#pose.bad,#teleop-feedback.bad{color:#a33723}#teleop-feedback:empty{display:none}
+@media(max-width:880px){.brand{display:none}main{padding:12px}.bar{flex-wrap:wrap}.controls{flex:1}.controls button{flex:1;padding-inline:10px!important;font-size:16px!important}.settings small{display:none}.status{flex-wrap:wrap;gap:6px}}
+@media(max-width:680px){.views{grid-template-columns:1fr 1fr;gap:6px}.views figure:first-child{grid-row:auto;grid-column:span 2}.views figcaption{top:6px;left:6px;font-size:12px}header,.tools{flex-wrap:wrap;gap:6px}.tools{font-size:12px}.metrics{gap:12px}.controls{flex-basis:100%;flex-wrap:wrap}.settings small{display:block}#pose{text-align:left}.controls svg{display:none}.controls button{min-height:46px}.bar{padding:10px}}
+#routebar{font-size:14px;margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;border-top:1px solid #d2d9cd;padding-top:8px}#routebar a{font-weight:650;color:var(--green)}#odom{color:#5a6e61}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="tools"><div class="brand">OpenArm</div><h1>蘑菇成熟度录像</h1></div>
+  <div class="tools"><span id="connection">正在连接相机…</span><button id="teleop">主从遥操…</button></div>
+</header>
+<p id="teleop-feedback" role="status"></p>
+<section class="status">
+  <div class="metrics"><span id="state">连接中</span><span id="clock">00:00:00</span><span>关键帧 <strong id="count">0</strong></span></div>
+  <span id="pose">等待读取关节坐标</span>
+</section>
+<div class="views" id="views"></div>
+<section class="bar">
+  <div class="settings"><label><input type="checkbox" id="wrists">同时录制左右腕</label><small>RGB + RGB-D · 640 × 480 · 30 FPS</small></div>
+  <div class="controls">
+    <button id="start" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg>开始录像</button>
+    <button id="mark" disabled><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>保存关键帧</button>
+    <button id="stop" disabled><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>结束并保存</button>
+  </div>
+</section>
+<p id="feedback" role="status">开录时保存一次左右从臂的实测关节坐标。车停稳后，每按一次保存一组关键帧。</p>
+<p id="routebar" style="display:none"><a href="/routes" target="_blank" rel="noopener">查看小车行程 ↗</a><span id="route"></span><span id="odom"></span></p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const names = {chest:'胸前',left_wrist:'左腕',right_wrist:'右腕'};
+const cards = {};
+for (const [role, name] of Object.entries(names)) {
+  const card = document.createElement('figure');
+  card.innerHTML = '<img alt=""><figcaption><b></b><small></small></figcaption><span class="waiting">等待画面</span>';
+  card.querySelector('b').textContent = name;
+  $('views').append(card);
+  cards[role] = card;
+}
+let shown = null, busy = false, connected = false, shownAt = 0, generation = 0;
+let lastMessage = '';
+function message(text, bad=false){
+  $('feedback').textContent = text;
+  $('feedback').className = bad ? 'bad' : '';
+}
+function duration(seconds) {
+  return [Math.floor(seconds/3600),Math.floor(seconds/60)%60, Math.floor(seconds)%60]
+    .map(n=>String(n).padStart(2,'0')).join(':');
+}
+function controls(){
+  const live = !!shown?.session;
+  const fresh = connected && performance.now() - shownAt < 850;
+  const issue = shown?.issues[$('wrists').checked ? 'all' : 'chest'];
+  $('wrists').disabled = busy || live;
+  $('start').disabled = busy || live || !fresh || !!issue;
+  $('mark').disabled = busy || !live || !fresh || !shown.token;
+  $('stop').disabled = busy || !live;
+  document.body.classList.toggle('live', live);
+  if (connected) {
+    $('state').textContent = live ? '录像中' : issue ? '等待就绪' : '就绪';
+    $('pose').textContent = live ? (shown.warning || (shown.captured_groups == null ? '本段沿用初始关节坐标' : '初始坐标已固定 · 实采 ' + shown.captured_groups + ' 组 · 补帧 ' + shown.repeated_frames)) : (issue || '双臂反馈就绪 · 开录时保存坐标');
+    $('pose').className = issue || shown.warning ? 'bad' : '';
+  }
+  for (const [role, card] of Object.entries(cards)) {
+    const badge = card.querySelector('small');
+    const selected = role === 'chest' || $('wrists').checked;
+    badge.textContent = selected ? (live ? '录制中' : '待录制') : '仅预览';
+    badge.className = selected ? 'selected' : '';
+  }
+}
+function render(data, images) {
+  for (const [role, card] of Object.entries(cards)) {
+    if (images[role]) card.querySelector('img').replaceWith(images[role]);
+    else card.querySelector('img').removeAttribute('src');
+    card.querySelector('.waiting').hidden = !!images[role];
+  }
+  if (data.session) $('wrists').checked = data.view === 'all';
+  if(data.route){
+    $('routebar').style.display='flex';
+    $('route').textContent=data.route;
+    $('odom').textContent=data.odom_online?'视觉估算 · 另存底盘里程计':'RGB-D 视觉估算 · 未收到里程计';
+  }
+  shown = data; connected = true; shownAt = performance.now();
+  const stats = data.session ? data : (data.last || data);
+  $('clock').textContent = duration(stats.duration);
+  $('count').textContent = stats.marks;
+  $('connection').textContent = data.source + ' · ' + Object.keys(images).length + '/3 路在线';
+  if (!busy && data.message && data.message !== lastMessage) {
+    lastMessage = data.message; message(data.message,data.failed);
+  }
+  controls();
+}
+async function preview(){
+  const rev = generation;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1800);
+  try {
+    const res = await fetch('/preview', {signal:controller.signal,cache:'no-store'});
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error);
+    const decoded = {};
+    await Promise.all(Object.entries(data.images).map(async ([role, jpg]) => {
+      const img = new Image(); img.alt = names[role];
+      img.src = 'data:image/jpeg;base64,' + jpg; await img.decode(); decoded[role] = img;
+    }));
+    if (rev === generation && !busy) render(data,decoded);
+  } catch (err) {
+    if (rev !== generation || busy) return;
+    connected = false;
+    $('connection').textContent = '连接中断，正在重试';
+    $('state').textContent = '状态待确认';
+    $('pose').textContent = '预览已断开，请保持启动终端打开';
+    $('pose').className = 'bad';
+    for (const card of Object.values(cards)) {
+      card.querySelector('img').removeAttribute('src');
+      card.querySelector('.waiting').hidden = false;
+    }
+    controls();
+  } finally {clearTimeout(timeout); setTimeout(preview, 300);}
+}
+async function action(name){
+  controls();
+  if ($(name).disabled) return;
+  const payload = {view:$('wrists').checked?'all':'chest',session:shown.session,token:shown.token,shutter_ms:Date.now()};
+  busy = true; generation++; controls();
+  message({start:'正在保存初始关节坐标并创建录像…',mark:'正在保存关键帧，录像继续…',stop:'正在写入并检查录像，请保持终端打开…'}[name]);
+  try {
+    const res = await fetch('/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error);
+    lastMessage = data.message;
+    message(data.message,data.failed);
+    shown.session = data.session;
+    $('count').textContent = data.marks;
+    if (name === 'start') {
+      $('clock').textContent = '00:00:00';
+      $('state').textContent = '录像中';
+      $('pose').textContent = '本段沿用初始关节坐标';
+    } else if (name === 'stop') {
+      $('state').textContent = data.failed ? '已中断' : '已保存';
+      $('pose').textContent = '本段录像已结束';
+    }
+  } catch (err) {
+    message('操作未确认 · ' + err.message,true);
+  } finally {
+    generation++; busy = false; connected = false; controls();
+  }
+}
+for (const name of ['start','mark','stop']) $(name).onclick = () => action(name);
+$('wrists').onchange = controls;
+$('teleop').onclick = async () => {
+  $('teleop').disabled = true;
+  try {
+    const res = await fetch('/teleop-panel', {method:'POST',headers:{'X-OpenArm-Request':'teleop-panel'}});
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error);
+    $('teleop-feedback').textContent = data.message;
+  } catch (err) {
+    $('teleop-feedback').textContent = '未能打开遥操窗口，请从笔记本桌面启动录像程序。';
+  } finally { $('teleop').disabled = false; }
+};
+setInterval(controls,300);
+preview();
+</script></body></html>

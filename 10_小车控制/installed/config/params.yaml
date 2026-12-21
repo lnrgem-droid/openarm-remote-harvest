@@ -1,0 +1,45 @@
+rc_chassis_control:
+  ros__parameters:
+    enable_output: true
+    serial_port: /dev/rc485
+    serial_baud: 115200
+    throttle_channel: 2
+    steering_channel: 1
+    ctrl_topic: /ctrl_cmd
+    feedback_topic: /chassis_info_fb
+    throttle_deadzone: 20.0
+    steering_deadzone: 20.0
+    switch_tolerance: 80.0
+    linear_limits:
+    - 0.1
+    - 0.2
+    - 0.3
+    angular_limits:
+    - 10.0
+    - 20.0
+    - 30.0
+    acceleration: 0.2
+    angular_acceleration: 20.0
+    rc_timeout: 0.3
+    feedback_timeout: 0.5
+    neutral_hold: 0.3
+    stop_hold: 0.2
+    stopped_linear_threshold: 0.02
+    stopped_angular_threshold: 2.0
+    rc_frames_topic: /rc_receiver/frames
+rc_can1_control:
+  ros__parameters:
+    lift_enable_output: true
+    lift_transport: ucan401_bridge
+    lift_can_interface: can1
+    lift_node_id: 7
+    lift_distance_mm: 230.0
+    lift_rpm: 800.0
+    lift_accel: 20.0
+    lift_decel: 20.0
+    lift_encoder: 10000
+    lift_lead_mm: 10.0
+    rc_frames_topic: /rc_receiver/frames
+    rc_timeout: 0.3
+    neutral_hold: 0.3
+    switch_tolerance: 80.0

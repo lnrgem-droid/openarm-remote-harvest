@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>菌架采集 · 小车行程</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f0;color:#1b332e;font:15px/1.55 system-ui,"Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1060px;padding:24px 20px 36px;margin:auto}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:26px;letter-spacing:.02em;margin:0}h2{font-size:17px;margin:0}p{margin:8px 0;font-size:14px;color:#4f655b}
+select,button{font:inherit;color:inherit;padding:7px 12px;background:white;border:1px solid #c6d4ca;border-radius:7px;cursor:pointer}button[aria-pressed=true]{background:#125944;color:white}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);margin:20px 0;gap:10px}#stats div{background:#164c3f;color:#e1f2e8;padding:14px 18px;border-radius:10px;font-size:13px}b{font-size:25px;color:white;margin-right:6px}
+section{background:#fff;border:1px solid #dde4db;border-radius:12px;padding:16px;margin:13px 0}
+svg{width:100%;display:block}svg text{fill:#47645c;font-size:13px}#info{min-height:27px;color:#175b45;font-weight:600;margin:4px 0}#grid{overflow:auto;max-height:540px;margin-top:12px}
+table{border-collapse:separate;border-spacing:0;width:100%;white-space:nowrap}td,th{padding:9px 10px;text-align:right;border-bottom:1px solid #e8eee9}th{font-size:13px;background:#eef4ef;color:#415e50;position:sticky;top:0}td:first-child,th:first-child{text-align:left}
+tr.active td{background:#d3eddf}tbody tr{cursor:pointer}tbody tr:hover td{background:#f2f6ea}tr.extra{color:#9b4a0b}small{color:#60726a;overflow-wrap:anywhere}
+@media(max-width:650px){#stats{grid-template-columns:1fr 1fr}main{padding:12px}section{padding:10px}th,td{padding:8px}svg text{font-size:19px}b{font-size:21px}}
+</style>
+<main>
+<header><h1>菌架采集 · 小车行程</h1><select id="run" aria-label="选择录像"></select></header>
+<p>胸前 RGB-D 视觉估算 · 每段从 0 米开始，以首次明显行进方向为正。位置沿直线菌架计算，累计路程包含往返微调。</p>
+<div id="stats"></div>
+<section><div class="row"><h2>沿架位置随时间变化</h2><small>横轴为视频时间　纵轴为米　橙点为关键帧</small></div>
+<svg id="plot" viewBox="0 0 900 218" role="img" aria-label="行程位置曲线"></svg>
+<div id="info"></div><p>点击曲线查看附近的关键帧，或选择下表中的一行查看对应位置。</p></section>
+<section><nav><div><button id="marks">关键帧</button> <button id="stops">停车区间</button></div><small id="hint"></small></nav>
+<div id="grid"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<p>停车按平滑后速度低于 0.011 米/秒且持续至少 0.8 秒估算。星号表示标记距停车边界不超过 0.21 秒，橙色行表示没有关联关键帧的停顿。停留只统计录像覆盖的时间。</p></section>
+<small id="source"></small>
+</main>
+<script>
+const runs=/*REPORTS*/[];
+const $=id=>document.getElementById(id), fmt=x=>Math.abs(x)<.005?'0.00':x.toFixed(2);
+const clock=s=>{let n=Math.round(s*10);return Math.floor(n/600)+':'+String(Math.floor(n/10)%60).padStart(2,'0')+'.'+n%10};
+let r,mode='marks',entries,xx,yy;
+for(const a of runs){const t=a.session.slice(11,17);$('run').add(new Option(a.session.slice(0,10)+'  '+t.slice(0,2)+':'+t.slice(2,4)+':'+t.slice(4)))}
+function draw(){
+ r=runs[$('run').selectedIndex];
+ $('stats').innerHTML=[['累计路程',fmt(r.distance_m),'米'],['终点相对起点',fmt(r.position_m),'米'],['标记关键帧',r.marks.length,'组'],['检测到停顿',r.stops.length,'次']].map(([label,n,u])=>'<div>'+label+'<br><b>'+n+'</b>'+u+'</div>').join('');
+ const ys=r.trace.map(x=>x[1]),lo=Math.min(0,Math.floor(Math.min(...ys))),hi=Math.max(1,Math.ceil(Math.max(...ys)));
+ xx=t=>46+832*t/r.duration_s; yy=y=>184-164*(y-lo)/(hi-lo);
+ let a='';
+ for(let i=0;i<=4;i++){let val=lo+(hi-lo)*i/4,y=yy(val);a+='<path stroke="#dfe8e2" d="M46 '+y+' H878"/><text x="39" y="'+(y+5)+'" text-anchor="end">'+Number(val.toFixed(2))+'</text>'}
+ for(let i=0;i<=5;i++){const t=i*r.duration_s/5;a+='<text x="'+xx(t)+'" y="209" text-anchor="middle">'+clock(t).split('.')[0]+'</text>'}
+ $('plot').innerHTML=a+'<polyline fill="none" stroke="#16684e" stroke-width="3" points="'+r.trace.map(v=>xx(v[0]).toFixed(1)+','+yy(v[1]).toFixed(1)).join(' ')+'"/>'+r.marks.map(m=>'<circle r="4" fill="#e38b27" stroke="white" cx="'+xx(m.time_s)+'" cy="'+yy(m.position_m)+'"/>').join('')+'<circle id="dot" r="8" stroke="#193e36" stroke-width="2.5" fill="none" visibility="hidden"/>';
+ $('source').textContent=r.session+'　约每 0.2 秒采样一次。估计值受相机振动、深度误差和累计漂移影响，未使用轮编码器或绝对定位。';
+ show(mode)
+}
+function show(which){
+ mode=which;entries=r[mode];const marks=mode==='marks';
+ for(let k of ['marks','stops'])$(k).setAttribute('aria-pressed',k===mode);
+ $('hint').textContent=marks?'位移以相邻标记为准，首组相对起点':'共 '+r.stops.filter(s=>!s.keys.length).length+' 次停顿未关联标记';
+ const labels=marks?['关键帧','视频时间','帧号','位置 / 米','位移 / 米','累计 / 米','停车编号','停留 / 秒']:['停车编号','开始','结束','停留 / 秒','位置 / 米','累计 / 米','关键帧组'];
+ $('head').innerHTML='<tr>'+labels.map(x=>'<th>'+x+'</th>').join('')+'</tr>';
+ $('body').innerHTML=entries.map(x=>{const vals=marks?[String(x.key).padStart(3,'0'),clock(x.time_s),x.video_frame,fmt(x.position_m),fmt(x.change_m),fmt(x.distance_m),x.stop?x.stop+(x.edge?' *':''):'—',x.stop_s?.toFixed(1)??'—']:[x.stop,clock(x.start_s),clock(x.end_s),x.duration_s.toFixed(1),fmt(x.position_m),fmt(x.distance_m),x.keys.join(' / ')||'未标记'];
+ return '<tr tabindex="0" class="'+(!marks&&!x.keys.length?'extra':'')+'">'+vals.map(v=>'<td>'+v+'</td>').join('')+'</tr>'}).join('');
+ [...$('body').rows].forEach((tr,i)=>{tr.onclick=()=>select(i);tr.onkeydown=e=>{if(e.key==='Enter')select(i)}});
+ $('grid').scrollTop=0; $('dot').setAttribute('visibility','hidden');$('info').textContent='';if(entries.length)select(0)
+}
+function select(i){
+ const row=entries[i], t=row.time_s??row.start_s;
+ [...$('body').rows].forEach((tr,j)=>tr.classList.toggle('active',i===j));
+ $('dot').setAttribute('cx',xx(t));$('dot').setAttribute('cy',yy(row.position_m));$('dot').setAttribute('visibility','visible');
+ $('info').textContent=(mode==='marks'?'关键帧 '+row.key:'停车 '+row.stop)+'　'+clock(t)+'　距起点 '+fmt(row.position_m)+' 米　累计 '+fmt(row.distance_m)+' 米'
+}
+$('plot').onclick=e=>{if(!entries.length)return;const b=$('plot').getBoundingClientRect(),p=(e.clientX-b.left)*900/b.width;
+ let i=0,min=Infinity;entries.forEach((v,j)=>{const d=Math.abs(xx(v.time_s??v.start_s)-p);if(d<min){min=d;i=j}});select(i);$('grid').scrollTop=Math.max(0,$('body').rows[i].offsetTop-$('body').rows[0].offsetTop-80)};
+$('run').onchange=draw;$('marks').onclick=()=>show('marks');$('stops').onclick=()=>show('stops');
+if(runs.length)draw();else $('info').textContent='暂无已生成的行程，请在录像保存并分析完成后刷新。'
+</script></html>

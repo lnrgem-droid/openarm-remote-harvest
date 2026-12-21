@@ -1,0 +1,74 @@
+--- a/scripts/jetson_orbbec_rgbd_service.py
++++ b/scripts/jetson_orbbec_rgbd_service.py
+@@ -10,6 +10,8 @@
+ import argparse, base64, fcntl, json, logging, os, queue, sys, threading, time
+ from dataclasses import dataclass
+ from pathlib import Path
++
++from concurrent.futures import ThreadPoolExecutor
+ 
+ import cv2
+ import numpy as np
+@@ -84,6 +86,13 @@
+             message["timestamps"][role] = timestamp
+             message["frame_seq"][role] = sequence
+     return message
++
++
++def encoded_preview(cameras, quality, half_size):
++    message = preview_message(cameras, quality, half_size=half_size)
++    if len(message["images"]) == len(cameras):
++        return json.dumps(message).encode("utf-8")
++    return None
+ 
+ 
+ @dataclass(frozen=True)
+@@ -460,6 +469,8 @@
+     report_counts = {c.spec.role: 0 for c in cameras}
+     recovery = RecoveryPolicy()
+     restart_requested = False
++    encoder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="preview-jpeg")
++    pending_preview = None
+     try:
+         while True:
+             latest = {}
+@@ -473,7 +484,7 @@
+                         # path.  They must never pay for a second Python copy
+                         # of Depth: the camera owner spools exact uint16 data
+                         # directly to NVMe below.
+-                        raw.send_multipart([f"rgb/{camera.spec.role}".encode(), json.dumps(header).encode(), rgb.tobytes()], flags=zmq.NOBLOCK)
++                        raw.send_multipart([f"rgb/{camera.spec.role}".encode(), json.dumps(header).encode(), rgb], flags=zmq.NOBLOCK, copy=False)
+                     except zmq.Again:
+                         camera.dropped += 1
+                     last_seq[camera.spec.role] = header["frame_sequence"]
+@@ -481,11 +492,17 @@
+             depth_spooler.update(latest)
+             recording = ACTIVE_MARKER.exists()
+             effective_preview_fps = args.record_preview_fps if recording else args.preview_fps
+-            if now >= next_preview:
+-                message = preview_message(cameras, args.quality, half_size=args.preview_half_size)
+-                if len(message["images"]) == 3:
+-                    try: preview.send_string(json.dumps(message), flags=zmq.NOBLOCK); sent += 1
+-                    except zmq.Again: pass
++            if pending_preview is not None and pending_preview.done():
++                payload = pending_preview.result()
++                pending_preview = None
++                if payload is not None:
++                    try:
++                        preview.send(payload, flags=zmq.NOBLOCK)
++                        sent += 1
++                    except zmq.Again:
++                        pass
++            if pending_preview is None and now >= next_preview:
++                pending_preview = encoder.submit(encoded_preview, cameras, args.quality, args.preview_half_size)
+                 next_preview = now + 1.0 / effective_preview_fps
+             if now - report >= 2:
+                 elapsed = now - report
+@@ -526,6 +543,7 @@
+             time.sleep(0.001)
+     except KeyboardInterrupt: pass
+     finally:
++        encoder.shutdown(wait=True)
+         for camera in cameras: camera.stop()
+         depth_spooler._close()
+         STATUS_FILE.unlink(missing_ok=True)

@@ -1,0 +1,84 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenArm · 右拉 ACT 验证</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;background:#f3f5f3;color:#20332d;margin:0}main{max-width:1120px;margin:auto;padding:30px 20px}h1{font-size:30px;margin:0}h2{font-size:19px;margin:0 0 8px}section{background:white;border:1px solid #dbe1dc;border-radius:10px;padding:16px;margin:14px 0}.cams{display:flex;gap:12px}.cams figure{flex:1;margin:0;min-width:0}.cams img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#e7ebe8}figcaption,small{font-size:14px;color:#465b51}input[type=range],svg{width:100%}select,button{font:inherit;padding:4px 8px}#numbers{font-variant-numeric:tabular-nums}.tag{display:inline-block;margin:3px 18px 3px 0}.warn{color:#914816}code,pre{overflow-wrap:anywhere;white-space:pre-wrap}svg{height:auto;max-height:250px}.nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}#deltas{font-family:monospace}
+</style>
+<main><h1>右拉 ACT 验证</h1><p id="sub"></p><section id="summary"></section>
+<div id="inspector"><section><div class="nav"><button id="prev">上一帧</button><button id="next">下一帧</button><b id="pos"></b></div><input id="time" aria-label="帧位置" type="range" min="0" value="0"><div class="cams" id="cams"></div><p id="warning" class="warn"></p></section>
+<section><h2>右臂当前步目标与实测</h2><select id="joint" aria-label="选择关节"></select><div id="numbers"></div><svg viewBox="0 0 940 200" id="plot" role="img" aria-label="所选关节随时间的变化"></svg><div id="deltas"></div></section></div>
+</main><script id="payload" type="application/json">__PAYLOAD__</script>
+<script>
+const events=JSON.parse(document.getElementById('payload').textContent), rows=events.filter(e=>e.type==='row'), start=events.find(e=>e.type==='start')||{},done=events.find(e=>e.type==='done')||{};
+const el=id=>document.getElementById(id), mode={policy:start.phase==='loaded'?'带棒右拉连续策略':'空载连续策略',check:'模型自检 · 训练集四个独立样本',select:'选择模型 · 独立自检',timing:'现场时序检查',shadow_score:'影子评分',shadow:'全程影子记录',replay:'遥操记录回放',preview:'现场只读快照'}[start.mode];
+el('sub').textContent=[mode,start.device?.toUpperCase(),(start.mode==='policy'?'按住使能试验':'电机写入锁定'),start.mode==='replay'?start.source||'':''].filter(Boolean).join('  ·  ');
+function line(text){let p=document.createElement('div');p.textContent=text;el('summary').append(p);}
+for(const e of events){
+ if(e.type==='check')line(e.model+'  '+(e.passed?'通过':'失败')+'  |  4 × 100 × 16  |  最大误差 '+Math.max(...e.errors).toExponential(3)+'  |  清单 '+e.verified_files+' 项');
+ if(e.type==='check' && e.inference_ms?.length)line('四次独立推理耗时（含预处理及后处理） '+e.inference_ms.map(v=>(v/1000).toFixed(2)).join(' / ')+' s');
+ if(e.golden_demo)line('四个训练样本的 100 步预测与原示教比较：右臂 7 关节 MAE '+e.golden_demo.joints_mae_rad.toFixed(5)+' rad，右夹爪 MAE '+e.golden_demo.gripper_mae.toFixed(5)+'（0–1）。');
+ if(e.type==='unavailable'||e.type==='error')line((e.model||'本次任务')+'  |  '+e.reason);
+}
+if(done.timing){
+ const r=done.timing;
+ if(r.source==='live_boost_diagnostic')line('GPU 临时加速时序诊断 · '+(r.gpu_min_hz/1e9).toFixed(3)+' GHz');
+ if(r.input_route==='camera_threads_ros_joint_state')line('输入来自三路采集线程和从臂 ROS 关节反馈的只读订阅。');
+ if(r.observed_hz!=null)line('实测采样率 '+r.observed_hz.toFixed(2)+' Hz。相邻采样之间未使用的相机序号数：'+Object.entries(r.camera_sequence_gaps).map(([role,n])=>role+' '+n).join('，')+'。');
+ line('现场取得 '+r.frames+'/'+r.requested+' 帧。入模样本'+(r.policy_inputs_passed?'通过':'未通过')+'，点动端到端年龄'+(r.passed?'通过':'未通过'));
+ if(r.rejected_input_samples!=null)line('因年龄或配对超限跳过的输入组数 '+r.rejected_input_samples);
+ if(r.reason)line(r.reason);
+ for(const [k,v] of Object.entries(r.metrics))line(k+'：P95 '+v.p95.toFixed(1)+' ms，最大 '+v.max.toFixed(1)+' ms');
+ const inputs=r.input_breakdown;
+ if(inputs?.already_over_period_frames!=null)line('进入推理前已有 '+inputs.already_over_period_frames+' 帧超过 33.3 ms，三路图像时间跨度超过周期 '+inputs.camera_span_over_period_frames+' 帧。');
+}
+if(done.seam_p99)line('接缝 '+done.seam_count+' 次，前十步差的 P99（右 J1–J7 rad、夹爪 0–1） '+done.seam_p99.map(v=>v.toFixed(4)).join(' / '));
+if(done.seam_p99_times_1_5)line('包含夹持动作的影子试次可参考此接缝阈值（P99 × 1.5） '+done.seam_p99_times_1_5.map(v=>v.toFixed(4)).join(' / '));
+if(done.max_tick_gap_ms!=null)line('录制期间控制步最大间隔 '+done.max_tick_gap_ms.toFixed(1)+' ms');
+if(done.observed_tick_overrun_s!=null)line('相对 30 Hz 周期的最大超时 '+done.observed_tick_overrun_s.toFixed(4)+' 秒');
+if(done.trial||done.recording){
+  const r=done.trial||done.recording;
+  line(r.status+' · '+r.reason);
+  line('同步帧 '+r.frames+'，含遥操指令 '+r.human_frames+'，预测块 '+r.predictions+'，写端接受步 '+(r.issued_steps??0));
+  line('等待新同步帧时旧输入超限 '+r.stale_ticks+' / '+r.ticks+' 步');
+  if(r.rejected_joint_samples!=null)line('采样筛掉关节年龄超限 '+r.rejected_joint_samples+' 组，配对差超限 '+r.rejected_pair_samples+' 组');
+  line('Jetson 原始记录 '+r.path);
+}
+if(start.mode==='check')line('四个样本来自训练集。逐帧核对当前步可发现部署错误；现场效果请使用另录的右拉示范评估。');
+if(start.mode==='replay')line('原始帧 '+(done.rows??'—')+'  |  已推理 '+(done.predicted??'—')+'  |  推理间隔 '+(start.stride||done.stride||1)+' 帧；目标为各次新预测的第 0 步。');
+for(const [k,m] of Object.entries(done.metrics||{}))line(k+'  |  同步有效 '+m.frames+' 帧  |  右臂关节 MAE '+m.joints_mae_rad.toFixed(5)+' rad  |  夹爪 MAE '+m.gripper_mae.toFixed(5));
+if(done.horizon){
+ const h=done.horizon,g=h.grasp;
+ line('未来 100 步：有效预测/示教配对 '+h.pairs+' 个，完整覆盖的动作块 '+h.complete_chunks+' 个');
+ if(h.pairs)line('按有效配对加权：右臂关节 MAE '+h.joints_mae_rad.toFixed(5)+' rad，右夹爪 MAE '+h.gripper_mae.toFixed(4));
+ if(g)line('标注夹住帧 '+g.frame+'：最近预测提前 '+g.lead_steps+' 步，名义末端误差 '+(g.nominal_tcp_mm?.toFixed(1)??'不可计算')+' mm，夹爪误差 '+g.gripper_abs.toFixed(4)+'，覆盖该帧的预测 '+g.forecasts.length+' 个');
+ else line(h.grasp_frame==null?'未标注夹住帧':'标注帧缺失或未通过同步校验');
+}
+for(const [k,m] of Object.entries(done.timing_ms||{}))line(k+'  P95 '+m.p95.toFixed(1)+' / 最大 '+m.max.toFixed(1)+' ms');
+if(!rows.length)el('inspector').hidden=true;
+const names=['左腕','右腕','胸前'], roles=['left_wrist','right_wrist','chest'];
+roles.forEach((r,i)=>{let f=document.createElement('figure'),im=document.createElement('img'),c=document.createElement('figcaption');im.id=r;im.alt=names[i];c.textContent=names[i];f.append(im,c);el('cams').append(f)});
+for(let i=0;i<8;i++){el('joint').add(new Option(i===7?'右夹爪 · 0–1':'右臂 J'+(i+1)+' · rad',i+8))}
+const series=[['human','人的遥操目标','#955200'],[start.models?.[0],start.models?.[0]||'模型预测','#007a65'],['state','从臂实测','#40629a']];
+const get=(r,k,j)=>(r[k]||r.pred?.[k])?.[j],sv=el('plot'),slider=el('time');
+slider.max=Math.max(0,rows.length-1);
+function draw(){
+ if(!rows.length)return;
+ const i=+slider.value,j=+el('joint').value,r=rows[i],unit=j===15?'':' rad';
+ el('prev').disabled=i===0;el('next').disabled=i===rows.length-1;
+ el('pos').textContent=(r.episode!=null?'训练 episode '+r.episode+' · ':'')+'帧 '+r.index+(r.t==null?'':' · '+r.t.toFixed(3)+' s');
+ roles.forEach(k=>el(k).src='data:image/jpeg;base64,'+r.images[k]);
+ el('warning').textContent=[...(r.rejected||[]),...(r.warnings||[])].join(' / ');
+ el('numbers').replaceChildren();
+ for(const [k,n,c] of series){let v=get(r,k,j);if(v==null)continue;let s=document.createElement('b');s.className='tag';s.style.color=c;s.textContent=n+' '+v.toFixed(4)+unit;el('numbers').append(s)}
+ el('deltas').textContent=start.mode==='preview'?Object.entries(r.pred).map(([k,v])=>k+'  J1–J7 Δ(rad)  '+v.slice(8,15).map((a,n)=>(a-r.state[8+n]).toFixed(4)).join('  ')+'  |  产生预测时观测年龄 '+r.prediction_age_ms.toFixed(0)+' ms').join(' '):'';
+ sv.replaceChildren();sv.style.display=start.mode==='check'?'none':'block';if(start.mode==='check')return;
+ function obj(tag,attrs,txt){let e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(txt)e.textContent=txt;sv.append(e);return e}
+ const times=rows.map((p,n)=>p.t??n),x=idx=>50+872*(times[idx]-times[0])/Math.max(.000001,times.at(-1)-times[0]);
+ let lo=Infinity,hi=-Infinity;for(const p of rows)for(const [k] of series){let v=get(p,k,j);if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}
+ const y=v=>165-140*(v-lo)/Math.max(hi-lo,.00001);
+ for(let n=0;n<3;n++){let v=lo+(hi-lo)*n/2;obj('line',{x1:50,y1:y(v),x2:925,y2:y(v),stroke:'#dce2dd'});obj('text',{x:1,y:y(v)+4,'font-size':11},v.toFixed(3))}
+ for(const [k,n,c] of series){let path='',pen=false;rows.forEach((p,z)=>{let v=get(p,k,j);if(v==null||p.rejected?.length){pen=false;return}if(z&&p.t!=null&&(p.t-rows[z-1].t>Math.max(.1,(start.stride||done.stride||1)/30*1.5)||p.t<=rows[z-1].t))pen=false;path+=(pen?'L':'M')+x(z)+' '+y(v)+' ';pen=true});obj('path',{d:path,stroke:c,fill:'none','stroke-width':2})}
+ obj('line',{x1:x(i),x2:x(i),y1:10,y2:171,stroke:'#293b33','stroke-dasharray':'3 3'});
+ obj('text',{x:50,y:192,'font-size':12},start.mode==='replay'?times[0].toFixed(2)+' s':'首帧');obj('text',{x:920,y:192,'font-size':12,'text-anchor':'end'},start.mode==='replay'?times.at(-1).toFixed(2)+' s':'末帧');
+}
+slider.oninput=draw;el('joint').onchange=draw;el('prev').onclick=()=>{slider.stepDown();draw()};el('next').onclick=()=>{slider.stepUp();draw()};draw();
+</script></html>

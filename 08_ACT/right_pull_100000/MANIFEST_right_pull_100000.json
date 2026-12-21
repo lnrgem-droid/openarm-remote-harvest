@@ -1,0 +1,46 @@
+{
+  "package": "openarm_act_20261203",
+  "update": "right_pull_100000",
+  "files": {
+    "models/right_pull_100000/config.json": {
+      "bytes": 1942,
+      "sha256": "7123faabad070b0a37723a62f50be56484313808810462a14fb59aa3bb91d29e"
+    },
+    "models/right_pull_100000/model.safetensors": {
+      "bytes": 206781696,
+      "sha256": "dce552544079103ebd14fb04f98862e473aba7c66ce7688f36d38afe186f599b"
+    },
+    "models/right_pull_100000/policy_postprocessor.json": {
+      "bytes": 692,
+      "sha256": "1f0aaa462749b329d79729ca5bbc6cddd6f3e5d9c6d3921b899e9555cac9825c"
+    },
+    "models/right_pull_100000/policy_postprocessor_step_0_unnormalizer_processor.safetensors": {
+      "bytes": 9464,
+      "sha256": "ed272d655ab294814d24f60a934a84a4ff3beffd4996d65ab7c6361cbec24cd9"
+    },
+    "models/right_pull_100000/policy_preprocessor.json": {
+      "bytes": 1586,
+      "sha256": "f873bfdd614a53faa498be1d99c080132e2b7550a553e0b03a1378a7c63d4331"
+    },
+    "models/right_pull_100000/policy_preprocessor_step_3_normalizer_processor.safetensors": {
+      "bytes": 9408,
+      "sha256": "6cf682bd0d143b1bb67134a489bc1e249648f17f2846c13aed096000f5df38c5"
+    },
+    "models/right_pull_100000/train_config.json": {
+      "bytes": 6880,
+      "sha256": "be8ed3853d9263cf3d4ddab05c79c9b5d6e05714284f40fa84947118e1cb8b42"
+    },
+    "selftest/right_pull_100000_golden.npz": {
+      "bytes": 6599117,
+      "sha256": "91937b8820cd5c291dfe5f4410c19f765d365273b4f5ef77076b67e06a7b42c8"
+    },
+    "reference/right_pull_100000_ranges.json": {
+      "bytes": 3914,
+      "sha256": "7e79871f9a8f889524694f1a333df0f3c7baef2aafc0f6b92fcf6102f378931d"
+    },
+    "UPDATE_right_pull_100000.md": {
+      "bytes": 5405,
+      "sha256": "deacd3d1c4e01fa9bdd249fee89251f8d49e921f2950da47c0074f03924fd75c"
+    }
+  }
+}

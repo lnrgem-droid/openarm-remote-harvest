@@ -1,0 +1,20 @@
+{
+  "cameras": {
+    "chest": "CHEST_SERIAL_EXAMPLE",
+    "left_wrist": "LEFT_SERIAL_EXAMPLE",
+    "right_wrist": "RIGHT_SERIAL_EXAMPLE"
+  },
+  "board": {
+    "model": "CC300-20-15",
+    "dictionary": "DICT_5X5_100",
+    "squares_x": 14,
+    "squares_y": 9,
+    "square_length_mm": 20.0,
+    "marker_length_mm": 15.0
+  },
+  "ros": {
+    "feedback": "/follower/joint_states",
+    "left_command": "/follower/left_arm/joint_command",
+    "right_command": "/follower/right_arm/joint_command"
+  }
+}

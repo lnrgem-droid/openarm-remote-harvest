@@ -1,0 +1,31 @@
+# Safe development defaults. Production RUN is blocked while reaction_verified=false.
+watchdog:
+  startup_grace_ms: 2000
+  # Control runs on reserved Jetson CPUs. These bounds tolerate a brief Python
+  # scheduling disturbance during dataset finalization without weakening the
+  # independent 150 ms leader-network timeout below.
+  control_process_heartbeat_timeout_ms: 300
+  control_cycle_timeout_ms: 250
+  network_action_timeout_ms: 150
+  max_consecutive_overruns: 5
+  local_socket: /run/openarm/follower_watchdog.sock
+
+safety_reaction:
+  mode: undecided
+  reaction_verified: false
+  # Must remain false until forced-stop, Jetson power-loss, CAN disconnect, and
+  # adapter disconnect tests establish a mechanically safe behavior.
+  hardware_backend_enabled: false
+
+restart_policy:
+  initial_state: ALIGNING
+  automatic_resume: false
+  require_fresh_leader_session: true
+  require_alignment: true
+  require_explicit_run: true
+
+deployment:
+  host_role: jetson_follower
+  follower_right_can: can1
+  follower_left_can: can2
+  can_mapping_physically_confirmed: false

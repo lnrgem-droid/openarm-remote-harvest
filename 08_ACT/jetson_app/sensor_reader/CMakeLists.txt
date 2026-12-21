@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(sensor_timing LANGUAGES CXX)
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+add_executable(joint_reader joint_reader.cpp)
+target_compile_features(joint_reader PRIVATE cxx_std_17)
+ament_target_dependencies(joint_reader rclcpp sensor_msgs)

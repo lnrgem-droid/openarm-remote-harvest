@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>蘑菇成熟度拍照 · OpenArm</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--green:#126447;--muted:#51625b;--rule:#cfd9d1}
+body{margin:0;background:#f2f5f0;color:#182f26;font:16px/1.5 system-ui,"Noto Sans CJK SC",sans-serif}
+main{width:min(96%,max(740px,calc(196vh - 440px)),1440px);margin:0 auto;padding:16px 0}
+header,.brand,.connection,.legend,.bar,.storage,.status,button,.scale{display:flex;align-items:center}
+header,.legend,.bar,.storage{justify-content:space-between;gap:12px}
+header{margin-bottom:14px;flex-wrap:wrap}
+.brand{gap:12px}
+h1{font-size:clamp(21px,2vw,28px);line-height:1.3;letter-spacing:-.04em;margin:0}
+.logo{display:flex;align-items:center;gap:7px;font:700 16px ui-monospace,monospace;color:var(--green);padding-right:14px;border-right:1px solid #b9c7be}
+.connection,.legend,.storage{color:var(--muted);font-size:14px}
+.connection{gap:8px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#b6770c}
+.ready .dot{background:#148355}
+.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+figure{margin:0;position:relative;background:#192923;aspect-ratio:4/3;overflow:hidden;border-radius:10px;color:white}
+figure img{width:100%;height:100%;display:block;object-fit:contain}
+figure img:not([src]){visibility:hidden}
+figcaption{position:absolute;top:9px;left:10px;display:flex;gap:8px;align-items:center;font-size:14px;padding:3px 9px;background:#081912cf;border-radius:5px}
+figcaption b{font:600 12px ui-monospace,monospace;color:#cfeadd}
+figure span{position:absolute;inset:46% 0 auto;text-align:center;color:#bdc8c2;font-size:14px}
+.legend{padding:9px 2px;flex-wrap:wrap}
+.scale{gap:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.scale i{display:inline-block;border-radius:4px;width:115px;height:8px;background:linear-gradient(to right,#000080,#00f,#0ff,#80ff80,#ff0,#f00,#800000)}
+.bar{background:white;border:1px solid var(--rule);border-radius:12px;padding:12px 15px;flex-wrap:wrap}
+.status{font-size:15px;flex:1;min-width:160px;gap:8px;color:#91530b;font-weight:600}
+.status.ready{color:var(--green)}
+fieldset{margin:0;display:flex;gap:2px;min-width:auto;padding:3px;border:none;background:#eef2ed;border-radius:8px}
+label{cursor:pointer;position:relative}
+input{position:absolute;opacity:0}
+label span{display:block;padding:7px 14px;border-radius:6px;font-size:15px;color:var(--muted)}
+input:checked+span{background:white;box-shadow:0 1px 4px #193d2b26;color:var(--green);font-weight:650}
+button{justify-content:center;gap:9px;min-height:48px;border:none;border-radius:8px;padding:8px 26px;background:var(--green);color:white;font:650 17px system-ui,sans-serif;cursor:pointer}
+button:hover{background:#0c4d36}
+button:disabled{background:#d9e1da;color:#58675d;cursor:default}
+button:focus-visible,input:focus-visible+span{outline:3px solid #bc832a;outline-offset:2px}
+.storage{padding:8px 3px;align-items:flex-start}
+#feedback{overflow-wrap:anywhere}
+#feedback.ok{color:#126447}
+#feedback.bad{color:#97331e}
+#count{white-space:nowrap;font-weight:600}
+.stick{display:flex;align-items:center;gap:16px;font-variant-numeric:tabular-nums}
+#stick-id{display:block;font-size:19px;line-height:1.25}
+#groups{font-size:14px;color:var(--muted)}
+#next{border:1px solid #82aa98;color:var(--green);background:#f3faf5;padding:8px 15px;font-size:16px}
+#next:hover:not(:disabled){background:#e2f2e8}
+#next:disabled{color:#79847c;border-color:#d1dcd4;background:#f8faf8}
+@media(max-width:840px){.stick{gap:9px}#next{padding:7px 10px}#shoot{padding:7px 16px}}
+@media(max-width:690px){.stick{width:100%;justify-content:space-between}#next{flex:0 0 auto}}
+@media(max-height:760px){main{padding:9px 0}header{margin-bottom:9px}.legend{padding:6px 2px}.bar{padding:9px 12px}.storage{padding:5px 2px}}
+@media(max-width:800px){main{width:96%}.bar{gap:8px}.status{flex-basis:100%}.legend{gap:5px}.views{gap:5px}figcaption{top:4px;left:4px;padding:2px 5px;font-size:12px;gap:4px}figcaption b{font-size:10px}.storage,.legend{font-size:12px}}
+@media(max-width:510px){.logo{display:none}header{gap:4px}h1{font-size:20px}figcaption{font-size:11px;top:0;left:0}figure span{font-size:11px}button{flex:1;padding:6px 12px}label span{padding:7px 10px}.bar{padding:8px}.storage{flex-wrap:wrap}.scale i{width:70px}}
+</style></head><body><main>
+<header>
+  <div class="brand">
+    <div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h13M6 20l2-8 8-7 4 3-2 4m-4 1 4-1 2 3"/><circle cx="8" cy="12" r="3" fill="#f2f5f0"/><circle cx="16" cy="5" r="2.5" fill="#f2f5f0"/></svg>OpenArm</div>
+    <h1>蘑菇成熟度拍照</h1>
+  </div>
+  <div class="connection" id="connection"><i class="dot"></i><span id="cameras">正在连接相机…</span></div>
+</header>
+<div class="views" id="views" aria-label="三路相机彩色原图与深度叠加预览"></div>
+<div class="legend"><div class="status" id="status" role="status">正在读取关节反馈…</div>
+<div class="scale">深度　近 0.15 m <i></i> 1.50 m 远</div></div>
+<div class="bar">
+  <div class="stick">
+    <div aria-live="polite"><strong id="stick-id">菌棒 —</strong><span id="groups">正在读取组数</span></div>
+    <button type="button" id="next" disabled>下一根菌棒 →</button>
+  </div>
+  <fieldset aria-label="保存视角" id="modes">
+    <label><input type="radio" name="mode" value="chest"><span>仅胸前</span></label>
+    <label><input type="radio" name="mode" value="all" id="all" checked><span>三路合拍</span></label>
+  </fieldset>
+  <button id="shoot" disabled><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>拍照保存</button>
+</div>
+<div class="storage"><span id="feedback" role="status">保存到DATA_DISK / 成熟度拍摄　·　彩色图、叠加图、毫米深度图与双臂关节坐标</span><span id="count">本页已保存 0 组</span></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const names = {left_wrist:'左腕', chest:'胸前', right_wrist:'右腕'};
+const cards = [];
+for (const kind of ['rgb','rgbd']) {
+  for (const [role, title] of Object.entries(names)) {
+    const card = document.createElement('figure');
+    const label = kind === 'rgb' ? 'RGB' : 'RGB-D';
+    card.innerHTML = '<img alt=""><figcaption>' + title + '<b>' + label + '</b></figcaption><span>等待画面</span>';
+    $('views').append(card);
+    cards.push({card, role, kind, alt:title + label});
+  }
+}
+let shown = null, shownAt = 0, saving = false, count = 0, used = null, stick = null;
+let nextAllowedAt = 0;
+function stickName(s) { return '菌棒 ' + String(s.id).padStart(4,'0'); }
+function updateStick(s) {
+  // An in-flight preview can arrive after a save or switch has completed.
+  if (!s || (stick && (s.id < stick.id || (s.id === stick.id && s.groups <= stick.groups)))) return;
+  if (stick && s.id !== stick.id) {
+    $('feedback').className = 'ok';
+    $('feedback').textContent = '已切换到' + stickName(s) + '，后续照片将保存在这根菌棒下。';
+  }
+  stick = s;
+  $('stick-id').textContent = stickName(s);
+  $('groups').textContent = '本根已保存 ' + s.groups + ' 组';
+}
+function mode() { return $('all').checked ? 'all' : 'chest'; }
+function ready(){
+  let reason = !shown ? '等待实时预览' : shown.issues[mode()];
+  const current = stick && shown && shown.stick && shown.stick.id === stick.id;
+  if (!reason && !current) reason = '等待当前菌棒的新画面';
+  if (shown && performance.now() - shownAt > 1200) reason = '预览已过期，等待新画面';
+  if (shown && shown.token === used) reason = '等待下一帧';
+  $('status').classList.toggle('ready', !reason);
+  $('status').textContent = reason || '双臂关节已匹配，可以拍照';
+  $('shoot').disabled = saving || !!reason;
+  $('next').disabled = saving || !current || performance.now() < nextAllowedAt;
+  $('modes').disabled = saving;
+}
+async function preview(){
+  if(document.hidden){setTimeout(preview, 400);return;}
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1400);
+  const started = performance.now();
+  try {
+    const res = await fetch('/preview', {signal:controller.signal});
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error);
+    const decoded = await Promise.all(cards.map(async ({role, kind, alt}) => {
+      if(!data.images[role]) return null;
+      const img = new Image(); img.alt = alt;
+      img.src = 'data:image/jpeg;base64,' + data.images[role][kind];
+      await img.decode(); return img;
+    }));
+    cards.forEach(({card},i) => {
+      if (decoded[i]) card.querySelector('img').replaceWith(decoded[i]);
+      else card.querySelector('img').removeAttribute('src');
+      card.querySelector('span').hidden = !!decoded[i];
+    });
+    shown = data; shownAt = started;
+    updateStick(data.stick);
+    const online = Object.keys(data.images).length;
+    $('cameras').textContent = data.source + ' · ' + online + '/3 路在线';
+    $('connection').classList.toggle('ready', online === 3);
+  } catch (err) {
+    shown = null;
+    for (const {card} of cards) {
+      card.querySelector('img').removeAttribute('src');
+      card.querySelector('span').hidden = false;
+    }
+    $('connection').classList.remove('ready');
+    $('cameras').textContent = '预览中断 · ' + err.message;
+  } finally {clearTimeout(timeout); ready(); setTimeout(preview, 230);}
+}
+$('modes').onchange = ready;
+$('next').onclick = async () => {
+  ready(); if ($('next').disabled) return;
+  saving = true; ready();
+  $('feedback').className = ''; $('feedback').textContent = '正在切换菌棒…';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch('/next-stick', {method:'POST', headers:{'Content-Type':'application/json'},
+                              body:JSON.stringify({stick}), signal:controller.signal});
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error);
+    updateStick(data.stick);
+  } catch (err) {
+    $('feedback').className = 'bad';
+    $('feedback').textContent = '切换结果待核对 · ' + err.message + '。请查看当前菌棒编号。';
+    shown = null;
+  } finally {
+    clearTimeout(timeout); saving = false; nextAllowedAt = performance.now()+800; ready();
+  }
+};
+$('shoot').onclick = async () => {
+  ready(); if ($('shoot').disabled) return;
+  const payload = {view:mode(), token:shown.token, shutter_ms:Date.now(), stick_id:stick.id};
+  used = shown.token; saving = true; ready();
+  $('feedback').className = ''; $('feedback').textContent = '正在写入图片和关节坐标…';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch('/capture', {method:'POST', headers:{'Content-Type':'application/json'},
+                         body:JSON.stringify(payload), signal:controller.signal});
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error);
+    updateStick(data.stick);
+    $('feedback').className = 'ok';
+    $('feedback').textContent = '已保存 ' + data.count * 3 + ' 张图和双臂关节 · ' + data.saved;
+    $('count').textContent = '本页已保存 ' + (++count) + ' 组';
+  } catch (err) {
+    $('feedback').className = 'bad';
+    $('feedback').textContent = '未收到保存确认 · ' + err.message + '，请检查保存目录。';
+  } finally {clearTimeout(timeout); saving = false; ready();}
+};
+setInterval(ready, 300);
+preview();
+</script></body></html>

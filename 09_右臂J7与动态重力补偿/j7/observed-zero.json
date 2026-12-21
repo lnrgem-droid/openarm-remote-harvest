@@ -1,0 +1,47 @@
+{
+ "verify": [
+  {
+   "time": "2026-12-21T14:37:12.154+08:00",
+   "deg": 103.2631,
+   "still": true
+  },
+  {
+   "time": "2026-12-21T14:54:59.213+08:00",
+   "deg": -0.0109,
+   "still": true
+  }
+ ],
+ "marks": {
+  "visual_zero": {
+   "deg": 106.2575,
+   "spread_deg": 0.0,
+   "torque_nm": -0.235,
+   "time": "2026-12-21T14:47:36.560+08:00"
+  },
+  "pos_stop": {
+   "deg": 193.9038,
+   "spread_deg": 0.0,
+   "torque_nm": 0.198,
+   "time": "2026-12-21T14:49:36.195+08:00"
+  },
+  "neg_stop": {
+   "deg": 14.6441,
+   "spread_deg": 0.0219,
+   "torque_nm": 0.168,
+   "time": "2026-12-21T14:51:22.700+08:00"
+  }
+ },
+ "plan": {
+  "target_raw_deg": 103.9038,
+  "tol_deg": 1.0,
+  "consistent": true,
+  "time": "2026-12-21T14:53:11.693+08:00"
+ },
+ "zero": {
+  "written": true,
+  "time": "2026-12-21T14:53:13.993+08:00",
+  "raw_before_deg": 103.3068,
+  "err_to_target_deg": -0.597,
+  "reading_after_deg": -0.0109
+ }
+}
